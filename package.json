@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check playlist.js && node --check lib/playlist-service.js && node --check api/playlist.js && node --check api/cron/playlist.js && node --check public/app.js && node --check public/episodes.js",
+    "check": "node --check server.js && node --check playlist.js && node --check public-playlist.js && node --check lib/playlist-service.js && node --check api/playlist.js && node --check api/cron/playlist.js && node --check public/app.js && node --check public/episodes.js",
     "test": "node --test playlist.test.js"
   },
   "engines": {

@@ -1,4 +1,4 @@
-// Public playlist snapshot verified on 2026-10-27. Missing episodes are not invented.
+// Public playlist snapshot verified on 2026-11-14. Missing episodes are not invented.
 window.EPISODES = `
 kzAfNg6pAvI|1화 · 단단한 푸딩, 핫케이크
 DPtH56UV3dQ|2화 · 스핑크스, 실물이다
@@ -248,4 +248,10 @@ kJnFGdmFqTg|247화 · 하고 싶은 일 리스트3
 YuM-BTDFLog|248화 · 하고 싶은 일 리스트4
 VPz59oqailE|249화 · 하고 싶은 일 리스트5/시사의 자격증1
 r3pgtKOED9c|250화 · 시사의 자격증2
+6cjRK-cYBh0|251화 · 시사의 자격증3
+Ypft_RX2wB8|252화 · 시사의 자격증4
+7sW-giemIDQ|253화 · 시사의 자격증5
+kbnlZDHbuM8|254화 · 시사의 자격증6
+w2vGxG9N4sY|255화 · 시사의 자격증7
+WFL-LLx5mLQ|256화 · 시사의 자격증8
 `.trim().split('\n').map(line => { const [id, title] = line.split('|'); return { id, title }; });

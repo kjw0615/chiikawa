@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { fetchPublicPlaylist } from './public-playlist.js';
 
 export const PLAYLIST_ID = 'PLRU7nJfHLAe8';
 export const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -21,29 +22,16 @@ export async function readSnapshot() {
   }).filter(item => validId(item.id) && item.title);
 }
 
-export function createPlaylistService({ snapshot, apiKey = '', fetcher = fetch, now = Date.now, store = null }) {
+export function createPlaylistService({ snapshot, fetcher = fetch, now = Date.now, store = null, loadPlaylist = () => fetchPublicPlaylist({ playlistId: PLAYLIST_ID, fetcher }) }) {
   let live = null, updatedAt = null, retryAt = 0, pending = null;
-  const cacheKey = `chiikawa:${PLAYLIST_ID}:weekly-v1`;
+  const cacheKey = `chiikawa:${PLAYLIST_ID}:public-weekly-v1`;
   async function refresh() {
-    const items = [], seen = new Set(), tokens = new Set();
-    let pageToken = '';
-    do {
-      if (tokens.has(pageToken)) throw new Error('Repeated page token');
-      tokens.add(pageToken);
-      const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-      url.search = new URLSearchParams({ part: 'snippet,status', playlistId: PLAYLIST_ID, maxResults: '50', key: apiKey, ...(pageToken ? { pageToken } : {}) });
-      const response = await fetcher(url, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error('YouTube request failed');
-      const data = await response.json();
-      if (!Array.isArray(data.items)) throw new Error('Invalid playlist response');
-      for (const item of data.items) {
-        const id = item.snippet?.resourceId?.videoId, title = item.snippet?.title;
-        if (!validId(id) || typeof title !== 'string' || !title.trim() || seen.has(id) || item.status?.privacyStatus === 'private' || ['Private video', 'Deleted video'].includes(title)) continue;
-        seen.add(id); items.push({ id, title: title.replace(/^.*?\)\s*(?=\d+화)/, '').replace(/(\d+화)_/, '$1 · ') });
-      }
-      pageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken : '';
-    } while (pageToken);
-    if (!items.length) throw new Error('Empty playlist response');
+    const fetched = await loadPlaylist();
+    if (!Array.isArray(fetched) || !fetched.length || !fetched.every(item => validId(item.id) && typeof item.title === 'string' && item.title.trim())) throw new Error('Invalid playlist response');
+    // Additions only: don't lose known episodes if YouTube removes or omits an entry.
+    const merged = new Map((live || snapshot).map(item => [item.id, item]));
+    for (const item of fetched) merged.set(item.id, item);
+    const items = [...merged.values()];
     // Publish only a complete fetch; failed later pages must not truncate the list.
     const timestamp = now();
     if (store) await store.set(cacheKey, { items, updatedAt: timestamp }, { ttl: 30 * 24 * 60 * 60 });
@@ -51,7 +39,6 @@ export function createPlaylistService({ snapshot, apiKey = '', fetcher = fetch, 
   }
   return async function getPlaylist() {
     const schedule = { refreshMs: REFRESH_MS, schedule: SCHEDULE_LABEL, nextRefreshAt: new Date(weeklySlot(now()) + REFRESH_MS).toISOString() };
-    if (!apiKey) return { items: snapshot, source: 'snapshot', configured: false, updatedAt: null, stale: false, ...schedule };
     if (store) {
       try {
         const saved = await store.get(cacheKey);
