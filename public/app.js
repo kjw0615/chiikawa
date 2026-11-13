@@ -4,7 +4,7 @@ const KEY = `chiikawa-watch-room-ko-${PLAYLIST}-v1`;
 const $ = id => document.getElementById(id);
 const validId = id => typeof id === 'string' && /^[\w-]{11}$/.test(id);
 const validTime = time => Number.isFinite(time) && time >= 0;
-const catalog = window.EPISODES || [{id:SEED,title:'1화 · 단단한 푸딩, 핫케이크'}];
+let catalog = window.EPISODES || [{id:SEED,title:'1화 · 단단한 푸딩, 핫케이크'}];
 const names = new Map(catalog.map(item => [item.id, item.title]));
 let state = { videos: {}, last: null };
 let storageAvailable = true;
@@ -18,6 +18,8 @@ try {
 let ids = catalog.map(item => item.id), current = SEED, player, ready = false, visible = false;
 let apiPromise, pending = null, rendered = '';
 let entryScreen = true, historyGeneration = 0;
+let liveCatalog = false, refreshing = false, playlistNotice = '기본 목록';
+const normalized = text => text.normalize('NFKC').toLocaleLowerCase('ko').replace(/\s+/g, '');
 const title = id => names.get(id) || state.videos[id]?.title || `재생목록 ${ids.indexOf(id) + 1}번째 영상`;
 const timeText = time => `${Math.floor(time / 60)}분 ${Math.floor(time % 60)}초`;
 function persist() {
@@ -30,16 +32,23 @@ function showResume() {
   if (last) { $('resume-title').textContent = title(last.id); $('resume-description').textContent = `${timeText(last.time)}부터 이야기를 이어 가요.`; }
 }
 function render() {
-  const signature = JSON.stringify([ids, ids.map(id => [title(id), !!state.videos[id]?.completed])]);
+  const query = normalized($('episode-search').value);
+  const matches = ids.filter(id => normalized(title(id)).includes(query));
+  const signature = JSON.stringify([query, ids, ids.map(id => [title(id), !!state.videos[id]?.completed])]);
   if (signature !== rendered) {
     const selected = $('episode-select').value;
-    $('episode-select').replaceChildren(...ids.map(id => {
+    $('episode-select').replaceChildren(...matches.map(id => {
       const option = document.createElement('option'); option.value = id;
       option.textContent = `${title(id)}${state.videos[id]?.completed ? ' · 시청 완료' : ''}`; return option;
     }));
-    if (ids.includes(selected)) $('episode-select').value = selected;
+    if (matches.includes(selected)) $('episode-select').value = selected;
     rendered = signature;
   }
+  $('episode-select').disabled = !matches.length;
+  $('start-button').disabled = !matches.length || !!pending;
+  $('search-results').textContent = query ? `${matches.length}개 검색됨 / 전체 ${ids.length}개` : `전체 ${ids.length}개 영상`;
+  $('no-results').hidden = matches.length !== 0;
+  $('list-note').textContent = playlistNotice;
   const completed = ids.filter(id => state.videos[id]?.completed).length;
   $('completed-count').textContent = completed ? `시청 완료 ${completed}편` : '시청하면 자동으로 기록돼요';
 }
@@ -55,7 +64,7 @@ function sync() {
   if (!ready) return;
   const playlist = player.getPlaylist()?.filter(validId);
   // The embedded player may return only part of a large playlist. Keep the full catalog.
-  if (playlist?.length) ids = [...new Set([...catalog.map(item => item.id), ...playlist])];
+  if (!liveCatalog && playlist?.length) ids = [...new Set([...ids, ...playlist])];
   const data = player.getVideoData();
   const changed = validId(data?.video_id) && current !== data.video_id;
   if (validId(data?.video_id)) {
@@ -68,7 +77,7 @@ function sync() {
   $('previous').disabled = ids.indexOf(current) <= 0;
   $('next').disabled = ids.indexOf(current) >= ids.length - 1;
   render();
-  if (changed) $('episode-select').value = current;
+  if (changed && [...$('episode-select').options].some(option => option.value === current)) $('episode-select').value = current;
 }
 function loadApi() {
   if (window.YT?.Player) return Promise.resolve();
@@ -92,6 +101,8 @@ async function start(id, seconds) {
   if (!validId(id)) return;
   const generation = historyGeneration;
   saveProgress(true);
+  // Explicit navigation (resume/first/next) may target a video outside the search results.
+  if (!normalized(title(id)).includes(normalized($('episode-search').value))) $('episode-search').value = '';
   if (!ids.includes(id)) ids.push(id);
   render(); $('episode-select').value = id;
   const previous = state.videos[id];
@@ -150,6 +161,28 @@ $('clear-history').onclick = () => {
   $('status').textContent = '시청기록을 지웠어요. 1화부터 다시 시작할 수 있어요.';
 };
 $('episode-select').onchange = render;
+$('episode-search').addEventListener('input', render);
+$('episode-search').addEventListener('keydown', event => { if (event.key === 'Enter' && !$('start-button').disabled) start($('episode-select').value); });
+$('clear-search').onclick = () => { $('episode-search').value = ''; render(); $('episode-search').focus(); };
+async function refreshCatalog() {
+  if (refreshing) return;
+  refreshing = true; $('refresh-list').disabled = true;
+  try {
+    const response = await fetch('/api/playlist', { signal: AbortSignal.timeout(90000), cache: 'no-store' });
+    if (!response.ok) throw new Error('Playlist unavailable');
+    const data = await response.json();
+    const items = data.items?.filter(item => validId(item.id) && typeof item.title === 'string' && item.title.trim());
+    if (!items?.length) throw new Error('Playlist empty');
+    catalog = [...new Map(items.map(item => [item.id, item])).values()];
+    names.clear(); catalog.forEach(item => names.set(item.id, item.title));
+    liveCatalog = data.source === 'youtube';
+    ids = liveCatalog ? catalog.map(item => item.id) : [...new Set([...catalog.map(item => item.id), ...ids])];
+    playlistNotice = !data.configured ? '기본 목록 · 자동 갱신은 서버 설정 후 사용할 수 있어요.' : data.stale ? '갱신 연결이 지연되어 저장된 목록을 표시해요. 잠시 후 다시 확인합니다.' : `자동 갱신 · ${new Date(data.updatedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 확인`;
+    showResume(); render();
+  } catch { playlistNotice = '목록을 갱신하지 못했어요. 기존 목록으로 검색·시청할 수 있어요.'; render(); }
+  finally { refreshing = false; $('refresh-list').disabled = false; }
+}
+$('refresh-list').onclick = refreshCatalog;
 $('previous').onclick = () => start(ids[ids.indexOf(current) - 1]);
 $('next').onclick = () => start(ids[ids.indexOf(current) + 1]);
 $('back-to-waiting').onclick = () => { saveProgress(true); waiting(); $('status').textContent = '다음 이야기를 고르거나, 보던 곳부터 이어 보세요.'; };
@@ -159,4 +192,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveP
 window.addEventListener('pagehide', () => saveProgress());
 setInterval(() => { saveProgress(); if (ready && visible) sync(); }, 3000);
 showResume(); render();
-$('list-note').textContent = `${ids.length}개 영상 · 재생목록에 공개된 회차를 선택할 수 있어요.`;
+refreshCatalog();
+setInterval(() => { if (!document.hidden) refreshCatalog(); }, 60000);
