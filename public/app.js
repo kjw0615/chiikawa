@@ -177,7 +177,7 @@ async function refreshCatalog() {
     names.clear(); catalog.forEach(item => names.set(item.id, item.title));
     liveCatalog = data.source === 'youtube';
     ids = liveCatalog ? catalog.map(item => item.id) : [...new Set([...catalog.map(item => item.id), ...ids])];
-    playlistNotice = !data.configured ? '기본 목록 · 자동 갱신은 서버 설정 후 사용할 수 있어요.' : data.stale ? '갱신 연결이 지연되어 저장된 목록을 표시해요. 잠시 후 다시 확인합니다.' : `자동 갱신 · ${new Date(data.updatedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 확인`;
+    playlistNotice = !data.configured ? '기본 목록 · 자동 갱신은 서버 설정 후 사용할 수 있어요.' : data.stale ? '갱신 연결이 지연되어 저장된 목록을 표시해요. 잠시 후 다시 확인합니다.' : `매주 목요일 09:30 갱신 · ${new Date(data.updatedAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })} 확인`;
     showResume(); render();
   } catch { playlistNotice = '목록을 갱신하지 못했어요. 기존 목록으로 검색·시청할 수 있어요.'; render(); }
   finally { refreshing = false; $('refresh-list').disabled = false; }
@@ -193,4 +193,13 @@ window.addEventListener('pagehide', () => saveProgress());
 setInterval(() => { saveProgress(); if (ready && visible) sync(); }, 3000);
 showResume(); render();
 refreshCatalog();
-setInterval(() => { if (!document.hidden) refreshCatalog(); }, 60000);
+// Check again only when the next weekly slot arrives while this tab stays open.
+function scheduleWeeklyCheck() {
+  const now = Date.now(), day = new Date(now + 9 * 60 * 60 * 1000);
+  const next = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, 30);
+  let due = next + ((4 - day.getUTCDay() + 7) % 7) * 86400000;
+  if (due <= now) due += 7 * 86400000;
+  setTimeout(async () => { if (!document.hidden) await refreshCatalog(); scheduleWeeklyCheck(); }, due - now + 1000);
+}
+scheduleWeeklyCheck();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCatalog(); });

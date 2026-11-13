@@ -1,7 +1,15 @@
 import { readFile } from 'node:fs/promises';
 
 export const PLAYLIST_ID = 'PLRU7nJfHLAe8';
-export const REFRESH_MS = 10 * 60 * 1000;
+export const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+export const SCHEDULE_LABEL = '매주 목요일 오전 9시 30분 (한국 시간)';
+export function weeklySlot(time) {
+  const date = new Date(time);
+  date.setUTCHours(0, 30, 0, 0);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 3) % 7);
+  if (date.getTime() > time) date.setUTCDate(date.getUTCDate() - 7);
+  return date.getTime();
+}
 const validId = id => typeof id === 'string' && /^[\w-]{11}$/.test(id);
 
 export async function readSnapshot() {
@@ -13,8 +21,9 @@ export async function readSnapshot() {
   }).filter(item => validId(item.id) && item.title);
 }
 
-export function createPlaylistService({ snapshot, apiKey = '', fetcher = fetch, now = Date.now }) {
+export function createPlaylistService({ snapshot, apiKey = '', fetcher = fetch, now = Date.now, store = null }) {
   let live = null, updatedAt = null, retryAt = 0, pending = null;
+  const cacheKey = `chiikawa:${PLAYLIST_ID}:weekly-v1`;
   async function refresh() {
     const items = [], seen = new Set(), tokens = new Set();
     let pageToken = '';
@@ -36,14 +45,25 @@ export function createPlaylistService({ snapshot, apiKey = '', fetcher = fetch, 
     } while (pageToken);
     if (!items.length) throw new Error('Empty playlist response');
     // Publish only a complete fetch; failed later pages must not truncate the list.
-    live = items; updatedAt = now(); retryAt = updatedAt + REFRESH_MS;
+    const timestamp = now();
+    if (store) await store.set(cacheKey, { items, updatedAt: timestamp }, { ttl: 30 * 24 * 60 * 60 });
+    live = items; updatedAt = timestamp; retryAt = 0;
   }
   return async function getPlaylist() {
-    if (!apiKey) return { items: snapshot, source: 'snapshot', configured: false, updatedAt: null, stale: false, refreshMs: REFRESH_MS };
-    if (now() >= retryAt) {
+    const schedule = { refreshMs: REFRESH_MS, schedule: SCHEDULE_LABEL, nextRefreshAt: new Date(weeklySlot(now()) + REFRESH_MS).toISOString() };
+    if (!apiKey) return { items: snapshot, source: 'snapshot', configured: false, updatedAt: null, stale: false, ...schedule };
+    if (store) {
+      try {
+        const saved = await store.get(cacheKey);
+        if (Array.isArray(saved?.items) && saved.items.length && saved.items.every(item => validId(item.id) && typeof item.title === 'string') && Number.isFinite(saved.updatedAt) && (!updatedAt || saved.updatedAt > updatedAt)) {
+          live = saved.items; updatedAt = saved.updatedAt;
+        }
+      } catch { /* Keep the last complete local result when cache reads fail. */ }
+    }
+    if ((!live || updatedAt < weeklySlot(now())) && now() >= retryAt) {
       if (!pending) pending = refresh().catch(() => { retryAt = now() + 60000; }).finally(() => { pending = null; });
       await pending;
     }
-    return { items: live || snapshot, source: live ? 'youtube' : 'snapshot', configured: true, updatedAt: updatedAt ? new Date(updatedAt).toISOString() : null, stale: !live || now() >= updatedAt + REFRESH_MS, refreshMs: REFRESH_MS };
+    return { items: live || snapshot, source: live ? 'youtube' : 'snapshot', configured: true, updatedAt: updatedAt !== null ? new Date(updatedAt).toISOString() : null, stale: !live || updatedAt < weeklySlot(now()), ...schedule };
   };
 }

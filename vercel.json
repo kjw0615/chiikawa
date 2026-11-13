@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "regions": ["icn1"],
+  "functions": {
+    "api/**/*.js": { "includeFiles": "public/episodes.js", "maxDuration": 60 }
+  },
+  "crons": [
+    { "path": "/api/cron/playlist", "schedule": "30 0 * * 4" }
+  ]
+}
