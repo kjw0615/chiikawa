@@ -177,7 +177,7 @@ async function refreshCatalog() {
     names.clear(); catalog.forEach(item => names.set(item.id, item.title));
     liveCatalog = data.source === 'youtube';
     ids = liveCatalog ? catalog.map(item => item.id) : [...new Set([...catalog.map(item => item.id), ...ids])];
-    playlistNotice = data.stale ? '갱신 연결이 지연되어 저장된 목록을 표시해요. 잠시 후 다시 확인합니다.' : `매주 목요일 09:30 갱신 · ${new Date(data.updatedAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })} 확인`;
+    playlistNotice = data.stale ? '갱신 연결이 지연되어 저장된 목록을 표시해요. 잠시 후 다시 확인합니다.' : `매주 목요일 11:00 갱신 · ${new Date(data.updatedAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })} 확인`;
     showResume(); render();
   } catch { playlistNotice = '목록을 갱신하지 못했어요. 기존 목록으로 검색·시청할 수 있어요.'; render(); }
   finally { refreshing = false; $('refresh-list').disabled = false; }
@@ -196,7 +196,7 @@ refreshCatalog();
 // Check again only when the next weekly slot arrives while this tab stays open.
 function scheduleWeeklyCheck() {
   const now = Date.now(), day = new Date(now + 9 * 60 * 60 * 1000);
-  const next = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, 30);
+  const next = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 2, 0);
   let due = next + ((4 - day.getUTCDay() + 7) % 7) * 86400000;
   if (due <= now) due += 7 * 86400000;
   setTimeout(async () => { if (!document.hidden) await refreshCatalog(); scheduleWeeklyCheck(); }, due - now + 1000);

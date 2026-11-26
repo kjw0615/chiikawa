@@ -55,16 +55,16 @@ test('failed refresh preserves complete cache and backs off', async () => {
  const before=calls;await get();assert.equal(calls,before);
 });
 
-test('weekly boundary is Thursday 09:30 Korea time', () => {
- assert.equal(new Date(weeklySlot(Date.parse('2026-11-19T09:29:59+09:00'))).toISOString(),'2026-11-12T00:30:00.000Z');
- assert.equal(new Date(weeklySlot(Date.parse('2026-11-19T09:30:00+09:00'))).toISOString(),'2026-11-19T00:30:00.000Z');
+test('weekly boundary is Thursday 11:00 Korea time', () => {
+ assert.equal(new Date(weeklySlot(Date.parse('2026-11-19T10:59:59+09:00'))).toISOString(),'2026-11-12T02:00:00.000Z');
+ assert.equal(new Date(weeklySlot(Date.parse('2026-11-19T11:00:00+09:00'))).toISOString(),'2026-11-19T02:00:00.000Z');
 });
 
 test('new Vercel function instance reuses shared weekly cache', async () => {
  let clock=Date.parse('2026-11-18T18:00:00+09:00'),calls=0;const values=new Map();
  const options={snapshot:[one],now:()=>clock,store:{get:async k=>values.get(k),set:async(k,v)=>values.set(k,v)},loadPlaylist:async()=>{calls++;return [one,two];}};
  await createPlaylistService(options)();const next=createPlaylistService(options);await next();assert.equal(calls,1);
- clock=Date.parse('2026-11-19T09:30:00+09:00');await next();assert.equal(calls,2);
+ clock=Date.parse('2026-11-19T11:00:00+09:00');await next();assert.equal(calls,2);
 });
 
 test('cron rejects missing configuration and unauthorized requests', async () => {
@@ -77,7 +77,7 @@ test('cron rejects missing configuration and unauthorized requests', async () =>
  }finally{if(original===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=original;}
 });
 
-test('Vercel schedule remains Thursday 00:30 UTC', async () => {
+test('Vercel schedule remains Thursday 02:00 UTC', async () => {
  const config=JSON.parse(await readFile(new URL('./vercel.json',import.meta.url),'utf8'));
- assert.deepEqual(config.crons,[{path:'/api/cron/playlist',schedule:'30 0 * * 4'}]);
+ assert.deepEqual(config.crons,[{path:'/api/cron/playlist',schedule:'0 2 * * 4'}]);
 });

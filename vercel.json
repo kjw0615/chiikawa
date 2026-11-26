@@ -8,6 +8,6 @@
     "api/**/*.js": { "includeFiles": "public/episodes.js", "maxDuration": 60 }
   },
   "crons": [
-    { "path": "/api/cron/playlist", "schedule": "30 0 * * 4" }
+    { "path": "/api/cron/playlist", "schedule": "0 2 * * 4" }
   ]
 }

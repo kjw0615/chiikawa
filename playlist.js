@@ -3,10 +3,10 @@ import { fetchPublicPlaylist } from './public-playlist.js';
 
 export const PLAYLIST_ID = 'PLRU7nJfHLAe8';
 export const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
-export const SCHEDULE_LABEL = '매주 목요일 오전 9시 30분 (한국 시간)';
+export const SCHEDULE_LABEL = '매주 목요일 오전 11시 (한국 시간)';
 export function weeklySlot(time) {
   const date = new Date(time);
-  date.setUTCHours(0, 30, 0, 0);
+  date.setUTCHours(2, 0, 0, 0);
   date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 3) % 7);
   if (date.getTime() > time) date.setUTCDate(date.getUTCDate() - 7);
   return date.getTime();
